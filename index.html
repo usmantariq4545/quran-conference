@@ -11,7 +11,9 @@
   <link rel="icon" href="assets/mark.svg">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/figtree.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/amiri-arabic-400-normal.woff2" crossorigin>
-  <link rel="preload" as="image" href="assets/morocco.webp">
+  <link rel="modulepreload" href="book.js">
+  <link rel="modulepreload" href="assets/three/three.module.min.js">
+  <link rel="modulepreload" href="assets/three/three.core.min.js">
   <link rel="stylesheet" href="conference.css">
   <script src="conference.js" defer></script>
 </head>
@@ -20,21 +22,21 @@
   <!-- Full, unedited scans from the Madinah Mushaf, large colour edition.
        https://prayertime.live/mushaf/madinah-large (original edition via PDFQuran.com). -->
   <div hidden>
-    <img class="scan" data-page="235" width="800" height="1148" alt="" src="assets/madinah-235.webp">
-    <img class="scan" data-page="236" width="800" height="1148" alt="" src="assets/madinah-236.webp">
-    <img class="scan" data-page="531" width="800" height="1148" alt="" src="assets/madinah-531.webp">
-    <img class="scan" data-page="532" width="800" height="1148" alt="" src="assets/madinah-532.webp">
-    <img class="scan" data-page="595" width="800" height="1148" alt="" src="assets/madinah-595.webp">
-    <img class="scan" data-page="596" width="800" height="1148" alt="" src="assets/madinah-596.webp">
-    <img class="scan" data-page="517" width="800" height="1148" alt="" src="assets/madinah-517.webp">
-    <img class="scan" data-page="518" width="800" height="1148" alt="" src="assets/madinah-518.webp">
+    <img class="scan" data-page="235" width="800" height="1148" alt="" data-src="assets/madinah-235.webp">
+    <img class="scan" data-page="236" width="800" height="1148" alt="" data-src="assets/madinah-236.webp">
+    <img class="scan" data-page="531" width="800" height="1148" alt="" data-src="assets/madinah-531.webp">
+    <img class="scan" data-page="532" width="800" height="1148" alt="" data-src="assets/madinah-532.webp">
+    <img class="scan" data-page="595" width="800" height="1148" alt="" data-src="assets/madinah-595.webp">
+    <img class="scan" data-page="596" width="800" height="1148" alt="" data-src="assets/madinah-596.webp">
+    <img class="scan" data-page="517" width="800" height="1148" alt="" data-src="assets/madinah-517.webp">
+    <img class="scan" data-page="518" width="800" height="1148" alt="" data-src="assets/madinah-518.webp">
   </div>
   <main id="top">
     <div class="reading">
       <div class="stage">
         <div class="studio">
           <div class="fallback" aria-hidden="true">
-            <img src="assets/morocco.webp" width="1024" height="1536" id="leather" alt="" fetchpriority="high">
+            <img srcset="assets/cover-640.webp 640w, assets/cover-1024.webp 1024w" sizes="(max-width:820px) 205px, 540px" src="assets/cover-640.webp" width="1024" height="1536" id="leather" alt="" fetchpriority="high">
             <span lang="ar" dir="rtl">القرآن<br>الكريم</span>
           </div>
           <canvas id="quran" role="img" aria-label="A Quran bound in burgundy leather with gold lettering. The cover opens at its right-hand spine as you scroll, showing original Madinah Mushaf pages for each talk."></canvas>
@@ -55,6 +57,8 @@
           </div>
         </div>
       </article>
+      <div class="talk-track">
+        <div class="talk-deck">
       <article class="wrap programme" id="programme" aria-labelledby="talk0">
         <div class="programme-copy">
           <div class="reference"><span>01 / 04</span></div>
@@ -99,6 +103,9 @@
           <a href="https://docs.google.com/forms/d/e/1FAIpQLSfzT0Shns_PoxI0LDG0arnbHQbhBIOz3CuZd5hA4WyBH_M4xw/viewform" aria-haspopup="dialog" class="action">Reserve your seat</a>
         </div>
       </article>
+        </div>
+        <div class="stops" aria-hidden="true"><div></div><div></div><div></div><div></div></div>
+      </div>
     </div>
     <section id="registration" aria-label="Venue and registration">
       <div class="wrap invitation">

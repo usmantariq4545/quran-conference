@@ -1,12 +1,18 @@
 import * as T from './assets/three/three.module.min.js';
 
 // All text and decoration come from complete scans of facing pages.
-async function openingPages(){
+function openingPages(){
   const scans=[...document.querySelectorAll('.scan')];
-  await Promise.all(scans.map(img=>img.decode()));
-  if(scans.length!==8||scans.some(img=>img.naturalWidth!==800||img.naturalHeight!==1148))
-    throw new Error('Incomplete Madinah spread');
-  return scans.map(img=>mapped(img));
+  const pages=scans.map(img=>mapped(img));
+  const pending=[];
+  function load(i){
+    return pending[i]??=Promise.all(scans.slice(2*i,2*i+2).map(async img=>{
+      img.src=img.dataset.src;
+      await img.decode();
+      if(img.naturalWidth!==800||img.naturalHeight!==1148)throw Error('Incomplete scan');
+    }));
+  }
+  return {pages,load};
 }
 
 const PI=Math.PI;
@@ -22,7 +28,7 @@ function mapped(c,colour=true){
   const t=c instanceof HTMLImageElement ? new T.Texture(c) : new T.CanvasTexture(c.canvas || c);
   t.needsUpdate=true;
   if(colour)t.colorSpace=T.SRGBColorSpace;
-  t.anisotropy=8;
+  t.anisotropy=innerWidth<=820?2:8;
   return t;
 }
 function box(group,w,h,d,x,y,z,mat){
@@ -48,7 +54,9 @@ function leather(group,face,edge,reverse){
 // the material at load, so the foil and its impression share the same outline.
 function stamped(image){
   const c=drawing(1024,1536);
-  c.drawImage(image,0,0);
+  const resolution=image.currentSrc.includes("cover-640")?.625:1;
+  c.canvas.width=1024*resolution;c.canvas.height=1536*resolution;
+  c.scale(resolution,resolution);c.drawImage(image,0,0,1024,1536);
   c.font='126px Amiri'; c.textAlign='center'; c.direction='rtl';
   c.fillStyle='#f8cd78';
   c.shadowColor='#390e06'; c.shadowOffsetY=3; c.shadowBlur=4;
@@ -58,7 +66,7 @@ function stamped(image){
   const crease=c.createLinearGradient(924,0,1000,0);
   for(const [p,a] of [[0,'#23020000'],[.3,'#23020022'],[.55,'#230200aa'],[.66,'#ff9d6824'],[.81,'#23020010'],[1,'#23020000']])crease.addColorStop(p,a);
   c.fillStyle=crease;c.fillRect(924,0,76,1536);
-  const metal=drawing(1024,1536), fields=c.getImageData(0,0,1024,1536);
+  const metal=drawing(c.canvas.width,c.canvas.height), fields=c.getImageData(0,0,c.canvas.width,c.canvas.height);
   const d=fields.data;
   for(let i=0;i<d.length;i+=4){
     const gold=Math.max(0,Math.min(1,(d[i+1]-64)/66));
@@ -71,7 +79,7 @@ function stamped(image){
   return new T.MeshStandardMaterial({map:mapped(c),bumpMap:combined,bumpScale:.0068,metalnessMap:combined,metalness:1,roughnessMap:combined,roughness:1});
 }
 function paperEdges(horizontal){
-  const c=drawing(1024,896);
+  const c=drawing(16,896);
   let seed=14;
   const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
   for(let y=0;y<896;y++){
@@ -92,7 +100,7 @@ function paperEdges(horizontal){
   return new T.MeshStandardMaterial({map:m,roughness:.91,bumpMap:m,bumpScale:.004});
 }
 function leaf(group,page,verso){
-  const w=width-.09,h=w*page.image.naturalHeight/page.image.naturalWidth;
+  const w=width-.09,h=w*1148/800;
   const g=new T.PlaneGeometry(w,h,72,4);
   const pos=g.attributes.position,uv=g.attributes.uv;
   const colors=[];
@@ -229,6 +237,7 @@ function bind(cover,pages) {
   const ribbon=bookmark(book);
   const turn=right.geometry.attributes.position;
   const initial=turn.array.slice();
+  let previousRoll=-1;
   const baseShadow=shade(book), coverShadow=shade(book);
   baseShadow.position.set(-width/2,0,-block/2-board-.02);
   coverShadow.position.set(width/2,0,-block/2-board-.03);
@@ -251,14 +260,17 @@ function bind(cover,pages) {
     const rolling=ease((open-.48)/.52);
     for(const m of spineParts)m.position.z=-.252*rolling;
     // The endpaper bends up from the board over the sewing of the spine.
-    for(let i=0;i<turn.count;i++){
-      const u=1-right.geometry.attributes.uv.getX(i);
-      const p=1-u;
-      const depth=initial[i*3+2]-rolling*(.543*Math.exp(-3.95*p)+.043*Math.sin(p*PI));
-      turn.setZ(i,depth);
+    if(rolling!==previousRoll){
+      previousRoll=rolling;
+      for(let i=0;i<turn.count;i++){
+        const u=1-right.geometry.attributes.uv.getX(i);
+        const p=1-u;
+        const depth=initial[i*3+2]-rolling*(.543*Math.exp(-3.95*p)+.043*Math.sin(p*PI));
+        turn.setZ(i,depth);
+      }
+      turn.needsUpdate=true;
+      right.geometry.computeVertexNormals();
     }
-    turn.needsUpdate=true;
-    right.geometry.computeVertexNormals();
     right.position.x=.077*rolling;
     left.position.x=.037*rolling;
     left.visible=right.visible=open>.055;
@@ -279,7 +291,8 @@ export async function mount(canvas,image) {
   const scene=new T.Scene();
   const camera=new T.OrthographicCamera(-.5,.5,.5,-.5,.01,6);
   camera.position.set(0,0,4);
-  const [pages]=await Promise.all([openingPages(),image.decode(),document.fonts.load('110px Amiri','القرآن الكريم')]);
+  const {pages,load}=openingPages();
+  await Promise.all([image.decode(),document.fonts.load('110px Amiri','القرآن الكريم')]);
   const model=bind(stamped(image),pages);
   scene.add(model.group);
   const fill=new T.HemisphereLight(0xfff7eb,0xc9b399,1.56);
@@ -290,29 +303,27 @@ export async function mount(canvas,image) {
   let aspect=1,frame=0,active=true,small=false,old=0,first=0,tail=0;
   const sections=[...document.querySelectorAll('.programme')];
   const studio=canvas.parentNode;
+  const stops=[...document.querySelectorAll(".stops>div")];
   const target={x:0,y:0,f:0,index:0}, pose={...target};
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   // Scroll chooses a destination. Each mobile turn owns the sheet until it lands.
   let landed=0,flight=null,hold=0,sequenced=false;
-  let centres=[],focus=0,room=0;
+  let centres=[],ready=-1,shown=-2;
   function showTalk(i){
+    if(shown===i)return;
+    shown=i;
     sections.forEach((section,n)=>section.classList.toggle('current',n===i));
-    if(i<0)return;
-    const section=sections[i];
-    const pinned=Math.max(centres[0],Math.min(focus,centres.at(-1)));
-    const overflow=Math.max(0,(section.firstElementChild.offsetHeight+32-room)/2);
-    const drift=Math.max(-overflow,Math.min(overflow,pinned-centres[i]));
-    section.style.setProperty('--shift',(pinned-centres[i]-drift)+'px');
   }
   function mobileTurn(dt){
     if(target.f<.99){
-      landed=0;flight=null;hold=0;pose.index=0;showTalk(-1);
+      landed=0;flight=null;hold=0;pose.index=0;showTalk(0);
       return false;
     }
-    if(pose.f<.98){showTalk(-1);return false}
+    if(pose.f<.98){showTalk(0);return false}
     hold=Math.max(0,hold-dt);
-    if(!flight&&!hold&&landed!==target.index){
-      flight={to:landed+Math.sign(target.index-landed),time:0};
+    const to=landed+Math.sign(target.index-landed);
+    if(!flight&&!hold&&to!==landed&&ready>=to){
+      flight={to,time:0};
     }
     if(flight){
       flight.time=Math.min(1,flight.time+dt/.92);
@@ -323,7 +334,7 @@ export async function mount(canvas,image) {
       }
     }
     showTalk(landed);
-    return !!flight||landed!==target.index;
+    return !!flight||hold>0;
   }
   function invalidate(){
     if(!frame && active && !document.hidden)frame=requestAnimationFrame(render);
@@ -338,7 +349,7 @@ export async function mount(canvas,image) {
     let changed=false;
     for(const k in pose){
       if(sequenced&&k==='index')continue;
-      const aim=rest && (k==='x'||k==='y')?0:target[k];
+      const aim=rest && (k==='x'||k==='y')?0:k==='f'&&ready<0?0:k==='index'?Math.min(Math.max(ready,0),target.index):target[k];
       const diff=aim-pose[k];
       // Limit angular velocity on quick flicks so a leaf can't disappear between frames.
       const step=diff*(1-Math.exp(-dt*(k==='index'?11:k==='f'?12:7)));
@@ -360,29 +371,35 @@ export async function mount(canvas,image) {
   }
   const opener=document.querySelector('.opener');
   const zone=document.querySelector('.reading');
+  let end=0,inset=0,mid=0,origin=0,failed=false;
+  function measure(){
+    end=opener.offsetHeight;
+    origin=zone.offsetTop;
+    inset=small?canvas.offsetHeight:0;
+    const room=stops[0].offsetHeight;
+    const mobile=small&&!failed&&!reduced.matches&&sections.every(el=>el.firstElementChild.offsetHeight+12<=room);
+    if(mobile!==sequenced){
+      sequenced=mobile;
+      zone.classList.toggle('sequenced',mobile);
+      landed=Math.min(Math.max(0,ready),Math.round(pose.index));flight=null;hold=0;
+      pose.index=landed;
+      showTalk(mobile?landed:-1);
+    }
+    mid=sequenced?inset+room*.5:(innerHeight+inset)*.5;
+    centres=(sequenced?stops:sections).map(el=>el.offsetTop+el.offsetHeight*.5);
+    progress();
+  }
   function progress(){
-    const end=opener.offsetHeight;
-    // Track the midpoint of the reading area below the sticky mobile book.
-    const inset=small?canvas.offsetHeight:0;
-    const y=scrollY-zone.offsetTop;
-    room=innerHeight-inset;
-    focus=y+(innerHeight+inset)*.5;
-    centres=sections.map(el=>el.offsetTop+el.offsetHeight*.5);
+    const y=scrollY-origin,focus=y+mid;
     let index=0;
     for(let i=1;i<centres.length;i++){
       const fraction=(focus-centres[i-1])/(centres[i]-centres[i-1]);
       const phase=Math.max(0,Math.min(1,(fraction-.12)/.76));
       index+=reduced.matches?Number(phase>=.5):phase*phase*(3-2*phase);
     }
-    const mobile=small&&!reduced.matches;
-    if(mobile!==sequenced){
-      sequenced=mobile;
-      zone.classList.toggle('sequenced',mobile);
-      landed=Math.round(index);flight=null;hold=0;
-      pose.index=landed;
-      if(!mobile)showTalk(-1);
-    }
-    target.index=mobile?Math.round(index):index;
+    const next=sequenced?Math.round(index):index;
+    if(sequenced&&target.f===1&&y>=end-inset&&target.index===next&&canvas.dataset.ready)return;
+    target.index=next;
     const k=y/(end-inset);
     target.f=reduced.matches?(k>.57?1:0):Math.min(1,Math.max(0,(k-.06)/.83));
     invalidate();
@@ -392,13 +409,13 @@ export async function mount(canvas,image) {
     if(!w||!h)return;
     small=innerWidth<=820;
     aspect=w/h;
-    renderer.setPixelRatio(Math.min(small?1.8:2.25,Math.max(1.48,devicePixelRatio),Math.sqrt(2600000/w/h)));
+    renderer.setPixelRatio(Math.min(small?1.45:2.25,Math.max(1.48,devicePixelRatio),Math.sqrt(2600000/w/h)));
     renderer.setSize(w,h,false);
     camera.left=-aspect/2;camera.right=aspect/2;camera.updateProjectionMatrix();
-    progress();
+    measure();invalidate();
   }
   function aim(e){
-    if(!active||reduced.matches||e.pointerType==='touch')return;
+    if(small||!active||reduced.matches||e.pointerType==='touch')return;
     const b=canvas.getBoundingClientRect();
     target.x=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
     target.y=Math.max(-1,Math.min(1,(e.clientY-b.top)/b.height*2-1));
@@ -406,12 +423,60 @@ export async function mount(canvas,image) {
   }
   new ResizeObserver(resize).observe(canvas);
   new IntersectionObserver(([e])=>{active=e.isIntersecting;invalidate()}).observe(zone);
+  // Mobile momentum can carry the viewport past several native snap stops.
+  // Consume only one-finger vertical turns within the book, never zoom or form input.
+  let swipe=null;
+  zone.addEventListener('touchstart',event=>{
+    swipe=null;
+    if(!sequenced||event.touches.length!==1||window.visualViewport?.scale>1.01)return;
+    const {clientX,clientY}=event.touches[0];
+    swipe={x:clientX,y:clientY,from:scrollY,used:false};
+  },{passive:true});
+  zone.addEventListener('touchmove',event=>{
+    if(!swipe||!sequenced||event.touches.length!==1||!event.cancelable)return;
+    if(swipe.used){event.preventDefault();return}
+    const dy=swipe.y-event.touches[0].clientY;
+    if(Math.abs(swipe.x-event.touches[0].clientX)>Math.abs(dy)){swipe=null;return}
+    const firstStop=origin+centres[0]-mid;
+    const lastStop=origin+centres.at(-1)-mid;
+    const ahead=dy>0;
+    const before=swipe.from<firstStop-3;
+    if((before&&!ahead)||swipe.from>lastStop+3||(!flight&&ahead&&swipe.from>=lastStop-3)){
+      swipe=null;return;
+    }
+    if(before&&firstStop-swipe.from>innerHeight*.93){swipe=null;return}
+    event.preventDefault();
+    if(Math.abs(dy)<32)return;
+    swipe.used=true;
+    if(flight||target.index!==landed)return;
+    const next=before?0:landed+(ahead?1:-1);
+    if(next<0){window.scrollTo({top:origin,behavior:'smooth'});return}
+    if(next>=centres.length)return;
+    window.scrollTo({top:origin+centres[next]-mid,behavior:before?'smooth':'instant'});
+  },{passive:false});
+  for(const type of ['touchend','touchcancel'])zone.addEventListener(type,()=>{swipe=null},{passive:true});
   addEventListener('scroll',progress,{passive:true});
   addEventListener('pointermove',aim,{passive:true});
   document.documentElement.addEventListener('pointerleave',()=>{target.x=target.y=0;invalidate()});
   document.addEventListener('visibilitychange',invalidate);
-  reduced.addEventListener('change',progress);
+  reduced.addEventListener('change',measure);
+  const metrics=new ResizeObserver(measure);
+  for(const el of [opener,...sections.map(s=>s.firstElementChild)])metrics.observe(el);
   canvas.addEventListener('webglcontextlost',()=>{delete canvas.dataset.ready;sequenced=false;zone.classList.remove('sequenced')});
   canvas.addEventListener('webglcontextrestored',resize);
-  resize();Object.assign(pose,target);
+  resize();
+  // Decode and upload one spread at a time. The cover renders independently.
+  try{
+    for(let i=0;i<4;i++){
+      await load(i);
+      for(const tex of pages.slice(i*2,i*2+2)){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        renderer.initTexture(tex);
+      }
+      ready=i;invalidate();
+    }
+  }catch(error){
+    failed=true;measure();
+    console.warn('A scan could not be loaded',error);
+  }
 }
