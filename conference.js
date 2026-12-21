@@ -239,7 +239,13 @@ function startBook(canvas){
 
   // The scroll controller and CSS hinge run even if Three.js never loads.
   if(location.protocol!=='file:'){
-    import('./book.js?v=11').then(({mount})=>mount(canvas,document.querySelector('#leather'),scans)).then(engine=>{
+    const detail=document.getElementById('detail-cover');
+    const sharp=detail.decode().then(()=>{
+      cover.querySelector('img').src=detail.currentSrc;
+      placeholder.querySelector('img').src=detail.currentSrc;
+      return detail;
+    }).catch(()=>document.getElementById('leather'));
+    Promise.all([import('./book.js?v=12'),sharp]).then(([{mount},img])=>mount(canvas,img,scans)).then(engine=>{
       graphics=engine;
       for(let j=0;j<2*(ready+1);j++)engine.upload(j);
       resize();

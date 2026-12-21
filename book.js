@@ -39,7 +39,7 @@ function leather(group,face,edge,reverse){
 // the material at load, so the foil and its impression share the same outline.
 function stamped(image){
   const c=drawing(1024,1536);
-  const resolution=image.currentSrc.includes("cover-640")?.625:1;
+  const resolution=image.currentSrc.includes("morocco-512") ? .5 : 1;
   c.canvas.width=1024*resolution;c.canvas.height=1536*resolution;
   c.scale(resolution,resolution);c.drawImage(image,0,0,1024,1536);
   c.font='126px Amiri'; c.textAlign='center'; c.direction='rtl';
