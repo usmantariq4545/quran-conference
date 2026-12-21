@@ -9,12 +9,32 @@ const view=document.querySelector('#quran');
 
 const dialog=document.querySelector('#registration-form');
 const frame=dialog.querySelector('iframe');
-for(const trigger of document.querySelectorAll('a[aria-haspopup=dialog]'))trigger.addEventListener('click',event=>{
-  if(!dialog.showModal||event.metaKey||event.ctrlKey||event.shiftKey)return;
-  event.preventDefault();
-  dialog.showModal();
-  if(!frame.src)frame.src=frame.dataset.src;
-});
+// Keep one live iframe so reopening registration preserves form progress.
+function prepareForm(){
+  if(frame.hasAttribute('src'))return;
+  frame.addEventListener('load',()=>dialog.classList.add('loaded'),{once:true});
+  frame.src=frame.dataset.src;
+}
+if(dialog.showModal){
+  for(const trigger of document.querySelectorAll('a[aria-haspopup=dialog]')){
+    for(const event of ['pointerenter','pointerdown','focus']){
+      trigger.addEventListener(event,prepareForm,{once:true,passive:true});
+    }
+    trigger.addEventListener('click',event=>{
+      if(event.metaKey||event.ctrlKey||event.shiftKey)return;
+      event.preventDefault();
+      prepareForm();
+      dialog.showModal();
+    });
+  }
+  // Let the inline artwork paint first. Respect data saver and offline copies.
+  if(location.protocol!=='file:'&&!navigator.connection?.saveData){
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(window.requestIdleCallback)window.requestIdleCallback(prepareForm,{timeout:850});
+      else setTimeout(prepareForm,350);
+    }));
+  }
+}
 dialog.querySelector('button').onclick=()=>dialog.close();
 dialog.addEventListener('click',e=>{
   const b=dialog.getBoundingClientRect();
