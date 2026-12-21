@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Quran Conference//Karachi 2027//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:when-the-lord-speaks-20270116-1300@quran-conference.local
+DTSTAMP:20261219T130000Z
+DTSTART:20270116T130000Z
+DTEND:20270116T170000Z
+SUMMARY:When the Lord Speaks | Quran Conference
+LOCATION:Innovista Indus\, Sunset Boulevard\, DHA Phase 2 Extension\,
+  Karachi\, Pakistan
+GEO:24.8311728;67.0604914
+DESCRIPTION:Four talks on the Quran. Dinner included.\nDirections:
+  https://maps.app.goo.gl/qfWiCNzCi3TzZRfq8\nRegistration is separate.
+URL:https://maps.app.goo.gl/qfWiCNzCi3TzZRfq8
+END:VEVENT
+END:VCALENDAR
