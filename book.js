@@ -1,20 +1,5 @@
 import * as T from './assets/three/three.module.min.js';
 
-// All text and decoration come from complete scans of facing pages.
-function openingPages(){
-  const scans=[...document.querySelectorAll('.scan')];
-  const pages=scans.map(img=>mapped(img));
-  const pending=[];
-  function load(i){
-    return pending[i]??=Promise.all(scans.slice(2*i,2*i+2).map(async img=>{
-      img.src=img.dataset.src;
-      await img.decode();
-      if(img.naturalWidth!==800||img.naturalHeight!==1148)throw Error('Incomplete scan');
-    }));
-  }
-  return {pages,load};
-}
-
 const PI=Math.PI;
 const width=3.24, height=4.76, block=.484, board=.074;
 const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*t*(10+t*(-15+t*6))};
@@ -282,7 +267,7 @@ function bind(cover,pages) {
     ribbon(s,x+.2*y+entry+lag);
   }};
 }
-export async function mount(canvas,image) {
+export async function mount(canvas,image,scans) {
   const options={alpha:true,antialias:true,powerPreference:'low-power'};
   const context=canvas.getContext('webgl2',options);
   if (!context) throw new Error('WebGL2 unavailable');
@@ -291,7 +276,7 @@ export async function mount(canvas,image) {
   const scene=new T.Scene();
   const camera=new T.OrthographicCamera(-.5,.5,.5,-.5,.01,6);
   camera.position.set(0,0,4);
-  const {pages,load}=openingPages();
+  const pages=scans.map(img=>mapped(img));
   await Promise.all([image.decode(),document.fonts.load('110px Amiri','القرآن الكريم')]);
   const model=bind(stamped(image),pages);
   scene.add(model.group);
@@ -300,183 +285,18 @@ export async function mount(canvas,image) {
   key.position.set(-1.8,4.5,5.5);
   const kick=new T.DirectionalLight(0xffede0,1.17);kick.position.set(2,-1.1,1.65);
   scene.add(fill,key,kick);
-  let aspect=1,frame=0,active=true,small=false,old=0,first=0,tail=0;
-  const sections=[...document.querySelectorAll('.programme')];
-  const studio=canvas.parentNode;
-  const stops=[...document.querySelectorAll(".stops>div")];
-  const target={x:0,y:0,f:0,index:0}, pose={...target};
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  // Scroll chooses a destination. Each mobile turn owns the sheet until it lands.
-  let landed=0,flight=null,hold=0,sequenced=false;
-  let centres=[],ready=-1,shown=-2;
-  function showTalk(i){
-    if(shown===i)return;
-    shown=i;
-    sections.forEach((section,n)=>section.classList.toggle('current',n===i));
-  }
-  function mobileTurn(dt){
-    if(target.f<.99){
-      landed=0;flight=null;hold=0;pose.index=0;showTalk(0);
-      return false;
+  return {
+    resize(w,h,small){
+      const aspect=w/h;
+      renderer.setPixelRatio(Math.min(small?1.45:2.25,Math.max(1.48,devicePixelRatio),Math.sqrt(2600000/w/h)));
+      renderer.setSize(w,h,false);
+      camera.left=-aspect/2;camera.right=aspect/2;camera.updateProjectionMatrix();
+
+    },
+    upload(i){renderer.initTexture(pages[i])},
+    draw(f,x,y,entry,aspect,small,lag,index){
+      model.update(f,x,y,entry,aspect,small,lag,index);
+      renderer.render(scene,camera);
     }
-    if(pose.f<.98){showTalk(0);return false}
-    hold=Math.max(0,hold-dt);
-    const to=landed+Math.sign(target.index-landed);
-    if(!flight&&!hold&&to!==landed&&ready>=to){
-      flight={to,time:0};
-    }
-    if(flight){
-      flight.time=Math.min(1,flight.time+dt/.92);
-      const t=flight.time;
-      pose.index=lerp(landed,flight.to,t*t*(3-2*t));
-      if(t===1){
-        landed=flight.to;flight=null;hold=landed===target.index?0:.24;
-      }
-    }
-    showTalk(landed);
-    return !!flight||hold>0;
-  }
-  function invalidate(){
-    if(!frame && active && !document.hidden)frame=requestAnimationFrame(render);
-  }
-  function render(t){
-    frame=0;if(!active||document.hidden)return;
-    const rest=reduced.matches;
-    if(!first) first=t;
-    const dt=old ? Math.min(.065,(t-old)*.001) : .016;
-    old=t;
-    const entry=rest?0:1-ease(Math.min(1,(t-first)/1000));
-    let changed=false;
-    for(const k in pose){
-      if(sequenced&&k==='index')continue;
-      const aim=rest && (k==='x'||k==='y')?0:k==='f'&&ready<0?0:k==='index'?Math.min(Math.max(ready,0),target.index):target[k];
-      const diff=aim-pose[k];
-      // Limit angular velocity on quick flicks so a leaf can't disappear between frames.
-      const step=diff*(1-Math.exp(-dt*(k==='index'?11:k==='f'?12:7)));
-      const limit=k==='index'?dt*Math.max(2.15,Math.abs(diff)*4):1;
-      pose[k]=rest||Math.abs(diff)<.0005?aim:pose[k]+Math.max(-limit,Math.min(limit,step));
-      if(Math.abs(diff)>.0005&&!rest)changed=true;
-    }
-    if(sequenced&&mobileTurn(dt))changed=true;
-    // A fast jump to the hero must clear the turning sheaf before closing.
-    if(!sequenced&&(target.f<.99||pose.f<.97))pose.index=0;
-    tail+=((pose.f+pose.x*.18)-tail)*(rest ? 1 : 1-Math.exp(-dt*4.5));
-    const lag=tail-(pose.f+pose.x*.18);
-    if(Math.abs(lag)>.001)changed=true;
-    if(!small)studio.style.setProperty('--side',Math.cos(PI*pose.index));
-    model.update(pose.f,pose.x,pose.y,entry,aspect,small,lag*2.5,pose.index);
-    renderer.render(scene,camera);
-    if(!canvas.dataset.ready)canvas.dataset.ready='true';
-    if(changed||entry>0)invalidate();
-  }
-  const opener=document.querySelector('.opener');
-  const zone=document.querySelector('.reading');
-  let end=0,inset=0,mid=0,origin=0,failed=false;
-  function measure(){
-    end=opener.offsetHeight;
-    origin=zone.offsetTop;
-    inset=small?canvas.offsetHeight:0;
-    const room=stops[0].offsetHeight;
-    const mobile=small&&!failed&&!reduced.matches&&sections.every(el=>el.firstElementChild.offsetHeight+12<=room);
-    if(mobile!==sequenced){
-      sequenced=mobile;
-      zone.classList.toggle('sequenced',mobile);
-      landed=Math.min(Math.max(0,ready),Math.round(pose.index));flight=null;hold=0;
-      pose.index=landed;
-      showTalk(mobile?landed:-1);
-    }
-    mid=sequenced?inset+room*.5:(innerHeight+inset)*.5;
-    centres=(sequenced?stops:sections).map(el=>el.offsetTop+el.offsetHeight*.5);
-    progress();
-  }
-  function progress(){
-    const y=scrollY-origin,focus=y+mid;
-    let index=0;
-    for(let i=1;i<centres.length;i++){
-      const fraction=(focus-centres[i-1])/(centres[i]-centres[i-1]);
-      const phase=Math.max(0,Math.min(1,(fraction-.12)/.76));
-      index+=reduced.matches?Number(phase>=.5):phase*phase*(3-2*phase);
-    }
-    const next=sequenced?Math.round(index):index;
-    if(sequenced&&target.f===1&&y>=end-inset&&target.index===next&&canvas.dataset.ready)return;
-    target.index=next;
-    const k=y/(end-inset);
-    target.f=reduced.matches?(k>.57?1:0):Math.min(1,Math.max(0,(k-.06)/.83));
-    invalidate();
-  }
-  function resize(){
-    const w=canvas.clientWidth,h=canvas.clientHeight;
-    if(!w||!h)return;
-    small=innerWidth<=820;
-    aspect=w/h;
-    renderer.setPixelRatio(Math.min(small?1.45:2.25,Math.max(1.48,devicePixelRatio),Math.sqrt(2600000/w/h)));
-    renderer.setSize(w,h,false);
-    camera.left=-aspect/2;camera.right=aspect/2;camera.updateProjectionMatrix();
-    measure();invalidate();
-  }
-  function aim(e){
-    if(small||!active||reduced.matches||e.pointerType==='touch')return;
-    const b=canvas.getBoundingClientRect();
-    target.x=Math.max(-1,Math.min(1,(e.clientX-b.left)/b.width*2-1));
-    target.y=Math.max(-1,Math.min(1,(e.clientY-b.top)/b.height*2-1));
-    invalidate();
-  }
-  new ResizeObserver(resize).observe(canvas);
-  new IntersectionObserver(([e])=>{active=e.isIntersecting;invalidate()}).observe(zone);
-  // Mobile momentum can carry the viewport past several native snap stops.
-  // Consume only one-finger vertical turns within the book, never zoom or form input.
-  let swipe=null;
-  zone.addEventListener('touchstart',event=>{
-    swipe=null;
-    if(!sequenced||event.touches.length!==1||window.visualViewport?.scale>1.01)return;
-    const {clientX,clientY}=event.touches[0];
-    swipe={x:clientX,y:clientY,from:scrollY,used:false};
-  },{passive:true});
-  zone.addEventListener('touchmove',event=>{
-    if(!swipe||!sequenced||event.touches.length!==1||!event.cancelable)return;
-    if(swipe.used){event.preventDefault();return}
-    const dy=swipe.y-event.touches[0].clientY;
-    if(Math.abs(swipe.x-event.touches[0].clientX)>Math.abs(dy)){swipe=null;return}
-    const firstStop=origin+centres[0]-mid;
-    const lastStop=origin+centres.at(-1)-mid;
-    const ahead=dy>0;
-    const before=swipe.from<firstStop-3;
-    if((before&&!ahead)||swipe.from>lastStop+3||(!flight&&ahead&&swipe.from>=lastStop-3)){
-      swipe=null;return;
-    }
-    if(before&&firstStop-swipe.from>innerHeight*.93){swipe=null;return}
-    event.preventDefault();
-    if(Math.abs(dy)<32)return;
-    swipe.used=true;
-    if(flight||target.index!==landed)return;
-    const next=before?0:landed+(ahead?1:-1);
-    if(next<0){window.scrollTo({top:origin,behavior:'smooth'});return}
-    if(next>=centres.length)return;
-    window.scrollTo({top:origin+centres[next]-mid,behavior:before?'smooth':'instant'});
-  },{passive:false});
-  for(const type of ['touchend','touchcancel'])zone.addEventListener(type,()=>{swipe=null},{passive:true});
-  addEventListener('scroll',progress,{passive:true});
-  addEventListener('pointermove',aim,{passive:true});
-  document.documentElement.addEventListener('pointerleave',()=>{target.x=target.y=0;invalidate()});
-  document.addEventListener('visibilitychange',invalidate);
-  reduced.addEventListener('change',measure);
-  const metrics=new ResizeObserver(measure);
-  for(const el of [opener,...sections.map(s=>s.firstElementChild)])metrics.observe(el);
-  canvas.addEventListener('webglcontextlost',()=>{delete canvas.dataset.ready;sequenced=false;zone.classList.remove('sequenced')});
-  canvas.addEventListener('webglcontextrestored',resize);
-  resize();
-  // Decode and upload one spread at a time. The cover renders independently.
-  try{
-    for(let i=0;i<4;i++){
-      await load(i);
-      for(const tex of pages.slice(i*2,i*2+2)){
-        await new Promise(resolve=>requestAnimationFrame(resolve));
-        renderer.initTexture(tex);
-      }
-      ready=i;invalidate();
-    }
-  }catch(error){
-    failed=true;measure();
-    console.warn('A scan could not be loaded',error);
-  }
+  };
 }
