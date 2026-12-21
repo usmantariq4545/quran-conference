@@ -1,17 +1,8 @@
-// These four slots are reserved for approved headshots. A missing or
-// unavailable portrait leaves the speaker's initials in the same space.
-const portraits = {
-  'asif-hirani': null,
-  'ahmed-khan': null,
-  'shahzaib-aijaz': null,
-  'khizer-khalid': null
-};
-for(const el of document.querySelectorAll('[data-speaker]')){
-  if(!portraits[el.dataset.speaker])continue;
-  const img=new Image();
-  img.alt='';
-  img.onload=()=>el.replaceChildren(img);
-  img.src=portraits[el.dataset.speaker];
+// Speaker names are already printed next to their portraits.
+for(const img of document.querySelectorAll('.portrait img')){
+  const fallback=()=>img.replaceWith(img.dataset.initials);
+  img.addEventListener('error',fallback,{once:true});
+  if(img.complete&&!img.naturalWidth)fallback();
 }
 const view=document.querySelector('#quran');
 
@@ -248,7 +239,7 @@ function startBook(canvas){
 
   // The scroll controller and CSS hinge run even if Three.js never loads.
   if(location.protocol!=='file:'){
-    import('./book.js?v=10').then(({mount})=>mount(canvas,document.querySelector('#leather'),scans)).then(engine=>{
+    import('./book.js?v=11').then(({mount})=>mount(canvas,document.querySelector('#leather'),scans)).then(engine=>{
       graphics=engine;
       for(let j=0;j<2*(ready+1);j++)engine.upload(j);
       resize();
