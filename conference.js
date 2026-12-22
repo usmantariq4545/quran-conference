@@ -7,40 +7,6 @@ for(const img of document.querySelectorAll('.portrait img')){
 const view=document.querySelector('#quran');
 
 
-const dialog=document.querySelector('#registration-form');
-const frame=dialog.querySelector('iframe');
-// Keep one live iframe so reopening registration preserves form progress.
-function prepareForm(){
-  if(frame.hasAttribute('src'))return;
-  frame.addEventListener('load',()=>dialog.classList.add('loaded'),{once:true});
-  frame.src=frame.dataset.src;
-}
-if(dialog.showModal){
-  for(const trigger of document.querySelectorAll('a[aria-haspopup=dialog]')){
-    for(const event of ['pointerenter','pointerdown','focus']){
-      trigger.addEventListener(event,prepareForm,{once:true,passive:true});
-    }
-    trigger.addEventListener('click',event=>{
-      if(event.metaKey||event.ctrlKey||event.shiftKey)return;
-      event.preventDefault();
-      prepareForm();
-      dialog.showModal();
-    });
-  }
-  // Let the inline artwork paint first. Respect data saver and offline copies.
-  if(location.protocol!=='file:'&&!navigator.connection?.saveData){
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(window.requestIdleCallback)window.requestIdleCallback(prepareForm,{timeout:850});
-      else setTimeout(prepareForm,350);
-    }));
-  }
-}
-dialog.querySelector('button').onclick=()=>dialog.close();
-dialog.addEventListener('click',e=>{
-  const b=dialog.getBoundingClientRect();
-  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();
-});
-
 function startBook(canvas){
   const PI=Math.PI;
   const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*t*(10+t*(-15+t*6))};
